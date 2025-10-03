@@ -1,0 +1,408 @@
+    async processError(error, sourceUrl) {
+        // The matching rule is already identified during scraping
+        const rule = error.matchingRule;
+        
+        if (rule && rule.email) {
+            await this.sendErrorEmail(error, rule, sourceUrl);
+            this.stats.emailsSent++;
+        }
+    }
+
+    async sendErrorEmail(error, rule, sourceUrl) {
+        if (!this.settings.emailjsConfig.service || !rule.email) return;
+        
+        try {
+            // Load EmailJS library
+            await this.loadEmailJS();
+            
+            // Prepare email data
+            const emailData = {
+                to_email: rule.email,
+                subject: `BK Alert - Error Detected`,
+                message: this.settings.emailTemplate
+                    .replace('{error_condition}class BKMonitoringBackground {
+    constructor() {
+        this.isMonitoring = false;
+        this.settings = {};
+        this.stats = { errorCount: 0, emailsSent: 0 };
+        this.monitoringInterval = null;
+        this.activeTabId = null;
+        
+        this.setupEventListeners();
+        this.loadSettings();
+    }
+
+    setupEventListeners() {
+        // Handle messages from popup
+        chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+            this.handleMessage(message, sender, sendResponse);
+            return true; // Keep message channel open for async responses
+        });
+
+        // Handle tab updates
+        chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+            if (changeInfo.status === 'complete' && tab.url) {
+                this.checkTabForMonitoring(tab);
+            }
+        });
+
+        // Handle tab activation
+        chrome.tabs.onActivated.addListener(({ tabId }) => {
+            this.activeTabId = tabId;
+            chrome.tabs.get(tabId, (tab) => {
+                if (tab.url) {
+                    this.checkTabForMonitoring(tab);
+                }
+            });
+        });
+
+        // Extension startup
+        chrome.runtime.onStartup.addListener(() => {
+            this.loadSettings();
+        });
+    }
+
+    async handleMessage(message, sender, sendResponse) {
+        switch (message.action) {
+            case 'startMonitoring':
+                await this.startMonitoring();
+                sendResponse({ success: true });
+                break;
+                
+            case 'stopMonitoring':
+                this.stopMonitoring();
+                sendResponse({ success: true });
+                break;
+                
+            case 'updateSettings':
+                await this.updateSettings(message.settings);
+                sendResponse({ success: true });
+                break;
+                
+            case 'getStats':
+                sendResponse({ stats: this.stats });
+                break;
+                
+            default:
+                sendResponse({ error: 'Unknown action' });
+        }
+    }
+
+    async loadSettings() {
+        try {
+            const result = await chrome.storage.sync.get([
+                'targetUrls',
+                'frequency',
+                'autoStart',
+                'errorCategories',
+                'extractionRules',
+                'emailjsConfig',
+                'emailTemplate'
+            ]);
+            
+            this.settings = {
+                targetUrls: result.targetUrls || [],
+                frequency: parseInt(result.frequency) || 60,
+                autoStart: result.autoStart || false,
+                errorCategories: result.errorCategories || [],
+                extractionRules: result.extractionRules || '',
+                emailjsConfig: result.emailjsConfig || {},
+                emailTemplate: result.emailTemplate || this.getDefaultEmailTemplate()
+            };
+        } catch (error) {
+            console.error('Error loading settings:', error);
+        }
+    }
+
+    async updateSettings(newSettings) {
+        this.settings = { ...this.settings, ...newSettings };
+        
+        // Restart monitoring if it's active and frequency changed
+        if (this.isMonitoring && newSettings.frequency) {
+            this.stopMonitoring();
+            await this.startMonitoring();
+        }
+    }
+
+    checkTabForMonitoring(tab) {
+        if (!tab.url || !this.settings.targetUrls) return;
+        
+        const url = new URL(tab.url);
+        const shouldMonitor = this.settings.targetUrls.some(targetUrl => 
+            url.href.includes(targetUrl) || url.hostname.includes(targetUrl)
+        );
+        
+        if (shouldMonitor && this.settings.autoStart && !this.isMonitoring) {
+            this.startMonitoring();
+        }
+    }
+
+    async startMonitoring() {
+        if (this.isMonitoring) return;
+        
+        this.isMonitoring = true;
+        console.log('BK Monitoring started');
+        
+        // Start the monitoring interval
+        this.monitoringInterval = setInterval(() => {
+            this.performMonitoringCheck();
+        }, this.settings.frequency * 1000);
+        
+        // Perform initial check
+        this.performMonitoringCheck();
+        
+        // Update extension badge
+        chrome.action.setBadgeText({ text: 'ON' });
+        chrome.action.setBadgeBackgroundColor({ color: '#00AA00' });
+    }
+
+    stopMonitoring() {
+        if (!this.isMonitoring) return;
+        
+        this.isMonitoring = false;
+        console.log('BK Monitoring stopped');
+        
+        if (this.monitoringInterval) {
+            clearInterval(this.monitoringInterval);
+            this.monitoringInterval = null;
+        }
+        
+        // Reset stats
+        this.stats = { errorCount: 0, emailsSent: 0 };
+        
+        // Update extension badge
+        chrome.action.setBadgeText({ text: '' });
+    }
+
+    async performMonitoringCheck() {
+        if (!this.isMonitoring) return;
+        
+        try {
+            // Get the active tab
+            const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
+            if (!activeTab) return;
+            
+            // Check if the current tab matches target URLs
+            const shouldMonitor = this.settings.targetUrls.some(targetUrl => 
+                activeTab.url.includes(targetUrl)
+            );
+            
+            if (!shouldMonitor) return;
+            
+            // Inject content script to scrape data
+            const results = await chrome.scripting.executeScript({
+                target: { tabId: activeTab.id },
+                function: this.scrapePageData,
+                args: [this.settings.extractionRules]
+            });
+            
+            if (results && results[0] && results[0].result) {
+                await this.processScrapedData(results[0].result, activeTab.url);
+            }
+            
+        } catch (error) {
+            console.error('Error during monitoring check:', error);
+        }
+    }
+
+    // This function will be injected into the page
+    scrapePageData(extractionRules) {
+        try {
+            const errors = [];
+            
+            // Default selectors for common error patterns
+            const defaultSelectors = [
+                'table tr', // Table rows
+                '.error', // Error class
+                '[class*="error"]', // Classes containing "error"
+                '[class*="alert"]', // Classes containing "alert"
+                '.message', // Message class
+                '[data-error]' // Elements with error data attributes
+            ];
+            
+            // Use custom extraction rules if provided
+            const selectors = extractionRules ? [extractionRules] : defaultSelectors;
+            
+            selectors.forEach(selector => {
+                const elements = document.querySelectorAll(selector);
+                elements.forEach((element, index) => {
+                    const text = element.textContent.trim();
+                    
+                    // Look for error patterns
+                    const errorPatterns = [
+                        /error/i,
+                        /failed/i,
+                        /timeout/i,
+                        /exception/i,
+                        /500/i,
+                        /404/i,
+                        /connection/i,
+                        /database/i
+                    ];
+                    
+                    const hasError = errorPatterns.some(pattern => pattern.test(text));
+                    
+                    if (hasError && text.length > 0) {
+                        // Try to extract transaction ID
+                        const transactionMatch = text.match(/(?:transaction|trans|id|ref)[:\s]+([a-zA-Z0-9-_]+)/i);
+                        const transactionId = transactionMatch ? transactionMatch[1] : `AUTO_${Date.now()}_${index}`;
+                        
+                        errors.push({
+                            transactionId,
+                            errorMessage: text.substring(0, 200), // Limit message length
+                            selector,
+                            timestamp: new Date().toISOString(),
+                            elementIndex: index
+                        });
+                    }
+                });
+            });
+            
+            return {
+                errors,
+                pageTitle: document.title,
+                timestamp: new Date().toISOString(),
+                totalElements: document.querySelectorAll('*').length
+            };
+            
+        } catch (error) {
+            return { error: error.message };
+        }
+    }
+
+    async processScrapedData(data, sourceUrl) {
+        if (!data.errors || data.errors.length === 0) return;
+        
+        console.log(`Found ${data.errors.length} errors on ${sourceUrl}`);
+        
+        // Update stats
+        const newErrors = data.errors.length;
+        this.stats.errorCount += newErrors;
+        
+        // Process each error
+        for (const error of data.errors) {
+            await this.processError(error, sourceUrl);
+        }
+        
+        // Notify popup of stats update
+        this.notifyPopup();
+    }
+
+    async processError(error, sourceUrl) {
+        // Determine which email category this error belongs to
+        const category = this.categorizeError(error);
+        
+        if (category && category.email) {
+            await this.sendErrorEmail(error, category, sourceUrl);
+            this.stats.emailsSent++;
+        }
+    }
+
+    categorizeError(error) {
+        if (!this.settings.errorCategories) return null;
+        
+        const errorText = error.errorMessage.toLowerCase();
+        
+        for (const category of this.settings.errorCategories) {
+            if (category.keywords && category.keywords.some(keyword => 
+                errorText.includes(keyword.toLowerCase())
+            )) {
+                return category;
+            }
+        }
+        
+        // Return default category if no match
+        return this.settings.errorCategories[0] || null;
+    }
+
+    async sendErrorEmail(error, category, sourceUrl) {
+        if (!this.settings.emailjsConfig.service || !category.email) return;
+        
+        try {
+            // Load EmailJS library
+            await this.loadEmailJS();
+            
+            // Prepare email data
+            const emailData = this.prepareEmailData(error, category, sourceUrl);
+            
+            // Send email using EmailJS
+            const response = await emailjs.send(
+                this.settings.emailjsConfig.service,
+                this.settings.emailjsConfig.template,
+                emailData,
+                this.settings.emailjsConfig.user
+            );
+            
+            console.log('Email sent successfully:', response);
+            
+        } catch (error) {
+            console.error('Error sending email:', error);
+        }
+    }
+
+    prepareEmailData(error, category, sourceUrl) {
+        const template = this.settings.emailTemplate || this.getDefaultEmailTemplate();
+        
+        return {
+            to_email: category.email,
+            subject: `BK Alert - ${category.name}`,
+            message: template
+                .replace('{error_type}', category.name)
+                .replace('{transaction_id}', error.transactionId)
+                .replace('{error_message}', error.errorMessage)
+                .replace('{timestamp}', new Date(error.timestamp).toLocaleString())
+                .replace('{source_url}', sourceUrl)
+                .replace('{category}', category.name)
+        };
+    }
+
+    async loadEmailJS() {
+        return new Promise((resolve, reject) => {
+            if (window.emailjs) {
+                resolve();
+                return;
+            }
+            
+            const script = document.createElement('script');
+            script.src = 'https://cdn.jsdelivr.net/npm/@emailjs/browser@3/dist/email.min.js';
+            script.onload = () => {
+                emailjs.init(this.settings.emailjsConfig.user);
+                resolve();
+            };
+            script.onerror = reject;
+            document.head.appendChild(script);
+        });
+    }
+
+    getDefaultEmailTemplate() {
+        return `Subject: BK Alert - Error Detected
+
+Error Alert from Bank of Kigali Monitoring System
+
+Error Details:
+- Condition Matched: {error_condition}
+- Transaction ID: {transaction_id}
+- Error Message: {error_message}
+- Time Detected: {timestamp}
+- Source URL: {source_url}
+- Assigned Email: {rule_email}
+
+This is an automated message from the BK Monitoring Extension. Please do not reply to this email.
+
+---
+Bank of Kigali Monitoring System`;
+    }
+
+    notifyPopup() {
+        // Send message to popup if it's open
+        chrome.runtime.sendMessage({
+            action: 'updateStats',
+            stats: this.stats
+        }).catch(() => {
+            // Popup might not be open, ignore error
+        });
+    }
+}
+
+// Initialize background script
+const bkMonitoring = new BKMonitoringBackground();

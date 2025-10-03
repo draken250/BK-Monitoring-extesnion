@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simple Dashboard</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            padding: 20px;
+            background: #fff;
+        }
+
+        .header {
+            margin-bottom: 20px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid #ccc;
+        }
+
+        h1 {
+            font-size: 24px;
+            margin-bottom: 10px;
+        }
+
+        .controls {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        button {
+            padding: 10px 20px;
+            border: 1px solid #333;
+            background: #f0f0f0;
+            cursor: pointer;
+            font-size: 14px;
+        }
+
+        button:hover {
+            background: #e0e0e0;
+        }
+
+        button.active {
+            background: #333;
+            color: #fff;
+        }
+
+        .section {
+            display: none;
+        }
+
+        .section.active {
+            display: block;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 20px;
+        }
+
+        th, td {
+            padding: 10px;
+            text-align: left;
+            border: 1px solid #ddd;
+        }
+
+        th {
+            background: #f5f5f5;
+            font-weight: bold;
+        }
+
+        tr:hover {
+            background: #f9f9f9;
+        }
+
+        .clickable {
+            cursor: pointer;
+            color: #0066cc;
+        }
+
+        .clickable:hover {
+            text-decoration: underline;
+        }
+
+        .breadcrumb {
+            margin-bottom: 15px;
+            font-size: 14px;
+            color: #666;
+        }
+
+        .breadcrumb span {
+            cursor: pointer;
+            color: #0066cc;
+        }
+
+        .breadcrumb span:hover {
+            text-decoration: underline;
+        }
+
+        .status {
+            display: inline-block;
+            padding: 3px 8px;
+            font-size: 12px;
+            border-radius: 3px;
+        }
+
+        .status.success {
+            background: #d4edda;
+            color: #155724;
+        }
+
+        .status.error {
+            background: #f8d7da;
+            color: #721c24;
+        }
+
+        .feed {
+            max-height: 400px;
+            overflow-y: auto;
+            border: 1px solid #ddd;
+            padding: 10px;
+        }
+
+        .feed-item {
+            padding: 8px;
+            margin-bottom: 8px;
+            border-left: 3px solid #ccc;
+        }
+
+        .feed-item.success {
+            border-left-color: #28a745;
+            background: #f0f9f0;
+        }
+
+        .feed-item.error {
+            border-left-color: #dc3545;
+            background: #fef0f0;
+        }
+
+        .feed-time {
+            font-size: 11px;
+            color: #666;
+        }
+
+        .stats {
+            display: flex;
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+
+        .stat-box {
+            padding: 15px;
+            border: 1px solid #ddd;
+            min-width: 150px;
+        }
+
+        .stat-label {
+            font-size: 12px;
+            color: #666;
+        }
+
+        .stat-value {
+            font-size: 24px;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>Transaction Dashboard</h1>
+        <div style="font-size: 14px; color: #666;">
+            <span id="statusText">Running</span> | 
+            <button onclick="toggleSimulation()" id="toggleBtn" style="padding: 5px 10px;">Pause</button>
+        </div>
+    </div>
+
+    <div class="stats">
+        <div class="stat-box">
+            <div class="stat-label">Total Transactions</div>
+            <div class="stat-value" id="totalTrans">0</div>
+        </div>
+        <div class="stat-box">
+            <div class="stat-label">Successful</div>
+            <div class="stat-value" id="successTrans">0</div>
+        </div>
+        <div class="stat-box">
+            <div class="stat-label">Errors</div>
+            <div class="stat-value" id="errorTrans">0</div>
+        </div>
+    </div>
+
+    <div class="controls">
+        <button class="active" onclick="showView('tables')">Tables</button>
+        <button onclick="showView('channels')">Channels</button>
+    </div>
+
+    <!-- Tables View -->
+    <div id="tables-view" class="section active">
+        <div class="breadcrumb">
+            <span onclick="showTables()">Tables</span>
+            <span id="breadcrumb-extra"></span>
+        </div>
+
+        <!-- Layer 1: Tables List -->
+        <div id="tables-list">
+            <h3>Main Tables</h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Table Name</th>
+                        <th>Description</th>
+                        <th>Total Trans</th>
+                        <th>Success</th>
+                        <th>Errors</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr onclick="showChannelsForTable('esb')" style="cursor: pointer;">
+                        <td class="clickable">ESB</td>
+                        <td>Enterprise Service Bus</td>
+                        <td id="esb-total">0</td>
+                        <td id="esb-success">0</td>
+                        <td id="esb-errors">0</td>
+                    </tr>
+                    <tr onclick="showChannelsForTable('sybrin')" style="cursor: pointer;">
+                        <td class="clickable">Sybrin</td>
+                        <td>Identity Verification</td>
+                        <td id="sybrin-total">0</td>
+                        <td id="sybrin-success">0</td>
+                        <td id="sybrin-errors">0</td>
+                    </tr>
+                    <tr onclick="showChannelsForTable('dcore')" style="cursor: pointer;">
+                        <td class="clickable">All Dcore</td>
+                        <td>Digital Core Services</td>
+                        <td id="dcore-total">0</td>
+                        <td id="dcore-success">0</td>
+                        <td id="dcore-errors">0</td>
+                    </tr>
+                    <tr onclick="showChannelsForTable('cards')" style="cursor: pointer;">
+                        <td class="clickable">All Cards</td>
+                        <td>Card Management</td>
+                        <td id="cards-total">0</td>
+                        <td id="cards-success">0</td>
+                        <td id="cards-errors">0</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Layer 2: Channels List -->
+        <div id="channels-list" style="display: none;">
+            <h3>Channels - <span id="current-table"></span></h3>
+            <table id="channels-table">
+                <thead>
+                    <tr>
+                        <th>Channel Name</th>
+                        <th>Total Trans</th>
+                        <th>Success</th>
+                        <th>Errors</th>
+                    </tr>
+                </thead>
+                <tbody id="channels-tbody"></tbody>
+            </table>
+        </div>
+
+        <!-- Layer 3: Services List -->
+        <div id="services-list" style="display: none;">
+            <h3>Services - <span id="current-channel"></span></h3>
+            <table id="services-table">
+                <thead>
+                    <tr>
+                        <th>Service Name</th>
+                        <th>Total Trans</th>
+                        <th>Errors</th>
+                        <th>Last Status</th>
+                    </tr>
+                </thead>
+                <tbody id="services-tbody"></tbody>
+            </table>
+        </div>
+
+        <!-- Layer 4: Transaction Details -->
+        <div id="transactions-list" style="display: none;">
+            <h3>Transaction Details - <span id="current-service"></span></h3>
+            <table id="transactions-table">
+                <thead>
+                    <tr>
+                        <th>Date & Time</th>
+                        <th>User/Account</th>
+                        <th>Status</th>
+                        <th>Message</th>
+                    </tr>
+                </thead>
+                <tbody id="transactions-tbody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Channels View (All Channels) -->
+    <div id="channels-view" class="section">
+        <h3>All Channels Across Tables</h3>
+        <table>
+            <thead>
+                <tr>
+                    <th>Table</th>
+                    <th>Channel</th>
+                    <th>Total Trans</th>
+                    <th>Errors</th>
+                </tr>
+            </thead>
+            <tbody id="all-channels-tbody"></tbody>
+        </table>
+    </div>
+
+    <h3 style="margin-top: 30px;">Live Transaction Feed</h3>
+    <div class="feed" id="activityFeed"></div>
+
+    <script>
+        let isRunning = true;
+        let currentView = 'tables';
+        let selectedTable = null;
+        let selectedChannel = null;
+        let selectedService = null;
+
+        const stats = {
+            total: 0,
+            success: 0,
+            errors: 0,
+            tables: {
+                esb: { total: 0, success: 0, errors: 0, channels: {} },
+                sybrin: { total: 0, success: 0, errors: 0, channels: {} },
+                dcore: { total: 0, success: 0, errors: 0, channels: {} },
+                cards: { total: 0, success: 0, errors: 0, channels: {} }
+            }
+        };
+
+        const serviceStats = {};
+        const transactionHistory = {};
+
+        const tables = ['esb', 'sybrin', 'dcore', 'cards'];
+        const channels = ['ussd', 'app', 'agent', 'ib'];
+        const channelNames = {
+            ussd: 'USSD',
+            app: 'Application',
+            agent: 'Agent',
+            ib: 'Internet Banking'
+        };
+        const tableNames = {
+            esb: 'ESB',
+            sybrin: 'Sybrin',
+            dcore: 'All Dcore',
+            cards: 'All Cards'
+        };
+
+        const services = ['BK to MTN', 'BK to Airtel', 'Balance Inquiry', 'Fund Transfer', 'Bill Payment'];
+        const errors = ['Insufficient Funds', 'Timeout', 'Connection Error', 'Invalid Credentials', 'Service Unavailable'];
+        const userNames = ['John Doe', 'Jane Smith', 'Bob Johnson', 'Alice Williams', 'Charlie Brown', 'Diana Prince', 'Eve Adams', 'Frank Miller'];
+        const accountNumbers = ['ACC001234', 'ACC005678', 'ACC009012', 'ACC003456', 'ACC007890', 'ACC001111', 'ACC002222', 'ACC003333'];
+
+        // Initialize
+        tables.forEach(table => {
+            channels.forEach(channel => {
+                stats.tables[table].channels[channel] = { count: 0, errors: 0 };
+                services.forEach(service => {
+                    const key = `${table}-${channel}-${service}`;
+                    serviceStats[key] = { count: 0, errors: 0, lastStatus: '-' };
+                    transactionHistory[key] = [];
+                });
+            });
+        });
+
+        function toggleSimulation() {
+            isRunning = !isRunning;
+            document.getElementById('toggleBtn').textContent = isRunning ? 'Pause' : 'Resume';
+            document.getElementById('statusText').textContent = isRunning ? 'Running' : 'Paused';
+        }
+
+        function showView(view) {
+            currentView = view;
+            const buttons = document.querySelectorAll('.controls button');
+            buttons.forEach(btn => btn.classList.remove('active'));
+            event.target.classList.add('active');
+
+            document.getElementById('tables-view').classList.remove('active');
+            document.getElementById('channels-view').classList.remove('active');
+
+            if (view === 'tables') {
+                document.getElementById('tables-view').classList.add('active');
+            } else {
+                document.getElementById('channels-view').classList.add('active');
+                updateAllChannelsView();
+            }
+        }
+
+        function showTables() {
+            selectedTable = null;
+            selectedChannel = null;
+            selectedService = null;
+            document.getElementById('tables-list').style.display = 'block';
+            document.getElementById('channels-list').style.display = 'none';
+            document.getElementById('services-list').style.display = 'none';
+            document.getElementById('transactions-list').style.display = 'none';
+            document.getElementById('breadcrumb-extra').innerHTML = '';
+        }
+
+        function showChannelsForTable(table) {
+            selectedTable = table;
+            selectedChannel = null;
+            selectedService = null;
+            document.getElementById('tables-list').style.display = 'none';
+            document.getElementById('channels-list').style.display = 'block';
+            document.getElementById('services-list').style.display = 'none';
+            document.getElementById('transactions-list').style.display = 'none';
+            document.getElementById('current-table').textContent = tableNames[table];
+            document.getElementById('breadcrumb-extra').innerHTML = ` > <span onclick="showChannelsForTable('${table}')">${tableNames[table]}</span>`;
+
+            const tbody = document.getElementById('channels-tbody');
+            tbody.innerHTML = '';
+
+            channels.forEach(channel => {
+                const channelStats = stats.tables[table].channels[channel];
+                const row = tbody.insertRow();
+                row.style.cursor = 'pointer';
+                row.onclick = () => showServicesForChannel(table, channel);
+                
+                row.innerHTML = `
+                    <td class="clickable">${channelNames[channel]}</td>
+                    <td>${channelStats.count}</td>
+                    <td>${channelStats.count - channelStats.errors}</td>
+                    <td>${channelStats.errors}</td>
+                `;
+            });
+        }
+
+        function showServicesForChannel(table, channel) {
+            selectedChannel = channel;
+            selectedService = null;
+            document.getElementById('tables-list').style.display = 'none';
+            document.getElementById('channels-list').style.display = 'none';
+            document.getElementById('services-list').style.display = 'block';
+            document.getElementById('transactions-list').style.display = 'none';
+            document.getElementById('current-channel').textContent = `${tableNames[table]} > ${channelNames[channel]}`;
+            document.getElementById('breadcrumb-extra').innerHTML = ` > <span onclick="showChannelsForTable('${table}')">${tableNames[table]}</span> > <span onclick="showServicesForChannel('${table}', '${channel}')">${channelNames[channel]}</span>`;
+
+            const tbody = document.getElementById('services-tbody');
+            tbody.innerHTML = '';
+
+            services.forEach(service => {
+                const key = `${table}-${channel}-${service}`;
+                const svcStats = serviceStats[key];
+                const row = tbody.insertRow();
+                row.style.cursor = 'pointer';
+                row.onclick = () => showTransactionsForService(table, channel, service);
+                
+                row.innerHTML = `
+                    <td class="clickable">${service}</td>
+                    <td>${svcStats.count}</td>
+                    <td>${svcStats.errors}</td>
+                    <td><span class="status ${svcStats.lastStatus}">${svcStats.lastStatus}</span></td>
+                `;
+            });
+        }
+
+        function showTransactionsForService(table, channel, service) {
+            selectedService = service;
+            document.getElementById('tables-list').style.display = 'none';
+            document.getElementById('channels-list').style.display = 'none';
+            document.getElementById('services-list').style.display = 'none';
+            document.getElementById('transactions-list').style.display = 'block';
+            document.getElementById('current-service').textContent = `${tableNames[table]} > ${channelNames[channel]} > ${service}`;
+            document.getElementById('breadcrumb-extra').innerHTML = ` > <span onclick="showChannelsForTable('${table}')">${tableNames[table]}</span> > <span onclick="showServicesForChannel('${table}', '${channel}')">${channelNames[channel]}</span> > ${service}`;
+
+            const key = `${table}-${channel}-${service}`;
+            const tbody = document.getElementById('transactions-tbody');
+            tbody.innerHTML = '';
+
+            const transactions = transactionHistory[key] || [];
+            
+            if (transactions.length === 0) {
+                const row = tbody.insertRow();
+                row.innerHTML = '<td colspan="4" style="text-align: center; color: #666;">No transactions yet</td>';
+            } else {
+                // Show most recent first
+                transactions.slice().reverse().forEach(trans => {
+                    const row = tbody.insertRow();
+                    row.innerHTML = `
+                        <td>${trans.datetime}</td>
+                        <td>${trans.user} (${trans.account})</td>
+                        <td><span class="status ${trans.status}">${trans.status}</span></td>
+                        <td>${trans.message}</td>
+                    `;
+                });
+            }
+        }
+
+        function updateAllChannelsView() {
+            const tbody = document.getElementById('all-channels-tbody');
+            tbody.innerHTML = '';
+
+            tables.forEach(table => {
+                channels.forEach(channel => {
+                    const channelStats = stats.tables[table].channels[channel];
+                    const row = tbody.insertRow();
+                    
+                    row.innerHTML = `
+                        <td>${tableNames[table]}</td>
+                        <td>${channelNames[channel]}</td>
+                        <td>${channelStats.count}</td>
+                        <td>${channelStats.errors}</td>
+                    `;
+                });
+            });
+        }
+
+        function generateTransaction() {
+            if (!isRunning) return;
+
+            const table = tables[Math.floor(Math.random() * tables.length)];
+            const channel = channels[Math.floor(Math.random() * channels.length)];
+            const service = services[Math.floor(Math.random() * services.length)];
+            const hasError = Math.random() < 0.25;
+            const error = hasError ? errors[Math.floor(Math.random() * errors.length)] : null;
+            const user = userNames[Math.floor(Math.random() * userNames.length)];
+            const account = accountNumbers[Math.floor(Math.random() * accountNumbers.length)];
+            const now = new Date();
+            const datetime = now.toLocaleString();
+
+            stats.total++;
+            stats.tables[table].total++;
+            stats.tables[table].channels[channel].count++;
+
+            const key = `${table}-${channel}-${service}`;
+            serviceStats[key].count++;
+            serviceStats[key].lastStatus = hasError ? 'error' : 'success';
+
+            // Add to transaction history
+            const transaction = {
+                datetime: datetime,
+                user: user,
+                account: account,
+                status: hasError ? 'error' : 'success',
+                message: hasError ? `Error: ${error}` : 'Transaction completed successfully'
+            };
+            transactionHistory[key].push(transaction);
+            
+            // Keep only last 100 transactions per service
+            if (transactionHistory[key].length > 100) {
+                transactionHistory[key].shift();
+            }
+
+            if (hasError) {
+                stats.errors++;
+                stats.tables[table].errors++;
+                stats.tables[table].channels[channel].errors++;
+                serviceStats[key].errors++;
+            } else {
+                stats.success++;
+                stats.tables[table].success++;
+            }
+
+            updateStats();
+            addActivityItem(table, channel, service, hasError, error, user);
+
+            // Refresh current view if needed
+            if (selectedTable && selectedChannel && selectedService) {
+                showTransactionsForService(selectedTable, selectedChannel, selectedService);
+            } else if (selectedTable && selectedChannel) {
+                showServicesForChannel(selectedTable, selectedChannel);
+            } else if (selectedTable) {
+                showChannelsForTable(selectedTable);
+            }
+
+            if (currentView === 'channels') {
+                updateAllChannelsView();
+            }
+        }
+
+        function updateStats() {
+            document.getElementById('totalTrans').textContent = stats.total;
+            document.getElementById('successTrans').textContent = stats.success;
+            document.getElementById('errorTrans').textContent = stats.errors;
+
+            tables.forEach(table => {
+                document.getElementById(`${table}-total`).textContent = stats.tables[table].total;
+                document.getElementById(`${table}-success`).textContent = stats.tables[table].success;
+                document.getElementById(`${table}-errors`).textContent = stats.tables[table].errors;
+            });
+        }
+
+        function addActivityItem(table, channel, service, hasError, errorMsg, user) {
+            const feed = document.getElementById('activityFeed');
+            const time = new Date().toLocaleTimeString();
+            
+            const item = document.createElement('div');
+            item.className = `feed-item ${hasError ? 'error' : 'success'}`;
+            
+            item.innerHTML = `
+                <div><strong>${tableNames[table]}</strong> > ${channelNames[channel]} > ${service}</div>
+                <div style="font-size: 12px; color: #666;">User: ${user}</div>
+                ${hasError ? `<div style="color: #721c24; font-size: 12px;">Error: ${errorMsg}</div>` : '<div style="color: #155724; font-size: 12px;">Success</div>'}
+                <div class="feed-time">${time}</div>
+            `;
+            
+            feed.insertBefore(item, feed.firstChild);
+            
+            while (feed.children.length > 50) {
+                feed.removeChild(feed.lastChild);
+            }
+        }
+
+        setInterval(generateTransaction, 1500);
+    </script>
+</body>
+</html>

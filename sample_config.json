@@ -1,0 +1,72 @@
+{
+  "targetUrls": [
+    "splunk.bk.rw",
+    "monitoring.bk.rw",
+    "dashboard.bk.rw",
+    "alerts.bk.rw"
+  ],
+  "frequency": "60",
+  "autoStart": true,
+  "transactionColumn": "transaction_id",
+  "errorMessageColumn": "status",
+  "errorRules": [
+    {
+      "condition": "timeout",
+      "email": "dev-team@bk.rw",
+      "caseSensitive": false,
+      "exactMatch": false
+    },
+    {
+      "condition": "connection failed",
+      "email": "infrastructure@bk.rw",
+      "caseSensitive": false,
+      "exactMatch": false
+    },
+    {
+      "condition": "payment declined",
+      "email": "payments@bk.rw",
+      "caseSensitive": false,
+      "exactMatch": false
+    },
+    {
+      "condition": "database error",
+      "email": "dba@bk.rw",
+      "caseSensitive": false,
+      "exactMatch": false
+    },
+    {
+      "condition": "authentication failed",
+      "email": "security@bk.rw",
+      "caseSensitive": false,
+      "exactMatch": false
+    },
+    {
+      "condition": "pos system error",
+      "email": "pos-support@bk.rw",
+      "caseSensitive": false,
+      "exactMatch": false
+    },
+    {
+      "condition": "insufficient funds",
+      "email": "customer-service@bk.rw",
+      "caseSensitive": false,
+      "exactMatch": true
+    }
+  ],
+  "smtpConfig": {
+    "host": "a.maileroo.net",
+    "port": 587,
+    "secure": false, 
+    "auth": {
+      "user": "14ef21.261.aaa101426b5fd65b8d7ebd9f579e254f@a.maileroo.net",
+      "pass": "14ef2138c703e35bced730addd6ee9edb99161e018eb332b0c4953a0d3980175"
+    }
+  },
+  "emailjsConfig": {
+    "service": "your_emailjs_service_id",
+    "template": "your_emailjs_template_id", 
+    "user": "your_emailjs_user_id"
+  },
+  "emailTemplate": "Subject: BK Alert - Error Detected\n\nError Alert from Bank of Kigali Monitoring System\n\nError Details:\n- Condition Matched: {error_condition}\n- Transaction ID: {transaction_id}\n- Error Message: {error_message}\n- Time Detected: {timestamp}\n- Source URL: {source_url}\n- Assigned Email: {rule_email}\n\nThis is an automated message from the BK Monitoring Extension. Please do not reply to this email.\n\n---\nBank of Kigali Monitoring System",
+  "lastUpdated": "2025-01-15T10:30:00.000Z"
+}
